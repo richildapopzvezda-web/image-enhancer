@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проявитель — авто-коррекция изображений в браузере</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #17140f;
+    --panel: #211c15;
+    --panel-2: #2a2318;
+    --line: #3a3226;
+    --paper: #f1e9d8;
+    --muted: #a89a80;
+    --safelight: #e3a63e;
+    --safelight-dim: #8a6a2e;
+    --meter: #57b8a4;
+    --danger: #d16456;
+    --radius: 10px;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:
+      radial-gradient(1200px 600px at 15% -10%, #241f16 0%, transparent 60%),
+      var(--bg);
+    color: var(--paper);
+    font-family: 'Inter', sans-serif;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{ max-width: 980px; margin: 0 auto; padding: 40px 20px 80px; }
+
+  /* Header */
+  header{ margin-bottom: 34px; }
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size: 11.5px;
+    letter-spacing: .18em;
+    color: var(--safelight);
+    text-transform:uppercase;
+    display:flex; align-items:center; gap:10px;
+  }
+  .eyebrow::before{
+    content:''; width:7px; height:7px; border-radius:50%;
+    background: var(--safelight); box-shadow: 0 0 10px 2px var(--safelight-dim);
+  }
+  h1{
+    font-family:'Space Grotesk', sans-serif;
+    font-weight:700;
+    font-size: clamp(28px, 4vw, 40px);
+    margin: 10px 0 8px;
+    letter-spacing: -0.01em;
+  }
+  header p{
+    color: var(--muted);
+    max-width: 60ch;
+    line-height:1.55;
+    margin:0;
+    font-size:14.5px;
+  }
+
+  /* Dropzone */
+  .dropzone{
+    border: 1.5px dashed var(--line);
+    border-radius: var(--radius);
+    background: var(--panel);
+    padding: 44px 24px;
+    text-align:center;
+    cursor:pointer;
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .dropzone:hover, .dropzone.drag{
+    border-color: var(--safelight);
+    background: var(--panel-2);
+  }
+  .dropzone .icon{
+    width:40px; height:40px; margin:0 auto 14px;
+    border:1.5px solid var(--muted); border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    color:var(--muted);
+  }
+  .dropzone .title{ font-weight:600; font-size:15px; }
+  .dropzone .sub{ color:var(--muted); font-size:12.5px; margin-top:6px; font-family:'JetBrains Mono',monospace; }
+
+  /* Panel / status */
+  .panel{
+    background: var(--panel);
+    border:1px solid var(--line);
+    border-radius: var(--radius);
+    margin-top: 20px;
+    overflow:hidden;
+  }
+  .panel-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 14px 18px;
+    border-bottom:1px solid var(--line);
+    font-family:'JetBrains Mono', monospace;
+    font-size:11.5px;
+    letter-spacing:.08em;
+    color: var(--muted);
+    text-transform:uppercase;
+  }
+  .status-pill{
+    font-size:11px; padding:3px 9px; border-radius:20px;
+    border:1px solid var(--line); color: var(--paper);
+  }
+  .status-pill.busy{ color:#1a1710; background: var(--safelight); border-color:var(--safelight); }
+  .status-pill.done{ color:#1a1710; background: var(--meter); border-color:var(--meter); }
+  .status-pill.err{ color:#fff; background: var(--danger); border-color:var(--danger); }
+
+  .progress-area{ padding: 18px 18px 6px; }
+  .progress-track{
+    height:6px; border-radius:4px; background: var(--panel-2);
+    overflow:hidden; border:1px solid var(--line);
+  }
+  .progress-fill{
+    height:100%; width:0%; background: linear-gradient(90deg, var(--safelight-dim), var(--safelight));
+    transition: width .18s ease;
+  }
+  .progress-meta{
+    display:flex; justify-content:space-between; margin-top:8px;
+    font-family:'JetBrains Mono', monospace; font-size:11.5px; color: var(--muted);
+  }
+  .progress-meta .val{ color: var(--paper); }
+
+  .actions{ display:flex; gap:10px; padding: 14px 18px 18px; flex-wrap:wrap; }
+  button, .btn{
+    font-family:'Inter', sans-serif; font-weight:600; font-size:13px;
+    border-radius:8px; border:1px solid var(--line);
+    background: var(--panel-2); color: var(--paper);
+    padding:9px 16px; cursor:pointer; transition:.12s ease;
+    text-decoration:none; display:inline-flex; align-items:center; gap:8px;
+  }
+  button:hover, .btn:hover{ border-color: var(--safelight); }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+  .btn.primary{ background: var(--safelight); border-color: var(--safelight); color:#1a1710; }
+  .btn.primary:hover{ filter:brightness(1.06); }
+  .btn.ghost{ background:transparent; }
+
+  /* Readout (exposure-style params) */
+  .readout{
+    display:grid; grid-template-columns: repeat(3, 1fr);
+    gap:1px; background: var(--line);
+    border-top:1px solid var(--line);
+  }
+  .readout .cell{
+    background: var(--panel); padding:14px 16px;
+  }
+  .readout .label{
+    font-family:'JetBrains Mono', monospace; font-size:10.5px;
+    color: var(--muted); letter-spacing:.08em; text-transform:uppercase;
+  }
+  .readout .value{
+    font-family:'JetBrains Mono', monospace; font-size:19px; margin-top:4px; color: var(--safelight);
+  }
+
+  /* Compare */
+  .compare-wrap{ padding: 18px; }
+  .compare{
+    position:relative; width:100%; border-radius:8px; overflow:hidden;
+    border:1px solid var(--line); background:#000;
+    line-height:0;
+  }
+  .compare canvas{ width:100%; height:auto; display:block; }
+  .compare .after-layer{
+    position:absolute; top:0; left:0; height:100%; overflow:hidden;
+    border-right: 2px solid var(--safelight);
+  }
+  .compare .after-layer canvas{ height:100%; width:auto; }
+  .compare-slider{
+    width:100%; margin-top:12px; accent-color: var(--safelight);
+  }
+  .compare-tags{
+    display:flex; justify-content:space-between;
+    font-family:'JetBrains Mono', monospace; font-size:11px; color:var(--muted); margin-top:6px;
+  }
+
+  .hint{
+    font-size:12.5px; color: var(--muted); margin-top:14px; line-height:1.6;
+  }
+  .hint b{ color: var(--paper); }
+
+  footer{
+    margin-top: 40px; color: var(--muted); font-size:11.5px;
+    font-family:'JetBrains Mono', monospace; text-align:center;
+  }
+
+  [hidden]{ display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Проявитель · авто-коррекция</div>
+    <h1>Улучшение изображений прямо в браузере</h1>
+    <p>Загрузите фото — модуль анализирует гистограмму яркости и насыщенности, подбирает оптимальные параметры коррекции (яркость, контраст, цветность) и применяет их асинхронно, не блокируя интерфейс. Обработка идёт в отдельном потоке (Web Worker).</p>
+  </header>
+
+  <div class="dropzone" id="dropzone">
+    <div class="icon">↑</div>
+    <div class="title">Перетащите изображение сюда или нажмите, чтобы выбрать файл</div>
+    <div class="sub">JPG · PNG · BMP · HEIC(*) · до 15 Мпк · до 10 МБ кода решения</div>
+    <input type="file" id="fileInput" accept="image/jpeg,image/png,image/bmp,image/heic,image/heif" hidden>
+  </div>
+
+  <div class="panel" id="panel" hidden>
+    <div class="panel-head">
+      <span id="fileMeta">—</span>
+      <span class="status-pill" id="statusPill">ожидание</span>
+    </div>
+
+    <div class="progress-area">
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+      <div class="progress-meta">
+        <span id="progressLabel">Идентификатор задачи: —</span>
+        <span class="val" id="progressPct">0%</span>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button class="btn ghost" id="cancelBtn" disabled>Прервать задачу</button>
+      <a class="btn primary" id="downloadBtn" hidden download="enhanced.png">Скачать результат</a>
+      <button class="btn ghost" id="resetBtn" hidden>Новое изображение</button>
+    </div>
+
+    <div class="readout" id="readout" hidden>
+      <div class="cell">
+        <div class="label">Экспозиция (γ)</div>
+        <div class="value" id="paramGamma">—</div>
+      </div>
+      <div class="cell">
+        <div class="label">Контраст (диапазон)</div>
+        <div class="value" id="paramContrast">—</div>
+      </div>
+      <div class="cell">
+        <div class="label">Насыщенность</div>
+        <div class="value" id="paramSat">—</div>
+      </div>
+    </div>
+
+    <div class="compare-wrap" id="compareWrap" hidden>
+      <div class="compare" id="compareBox">
+        <canvas id="afterCanvas"></canvas>
+        <div class="after-layer" id="afterLayer">
+          <canvas id="beforeCanvas"></canvas>
+        </div>
+      </div>
+      <input type="range" class="compare-slider" id="compareSlider" min="0" max="100" value="50">
+      <div class="compare-tags"><span>ДО</span><span>ПОСЛЕ</span></div>
+    </div>
+  </div>
+
+  <p class="hint">
+    <b>Как это устроено:</b> вместо загрузки тяжёлой предобученной нейросети (что плохо сочетается с лимитом «код решения ≤ 10 МБ» и работой офлайн-в-браузере) модуль использует статистический алгоритм авто-коррекции: строит гистограмму яркости, отсекает выбросы по перцентилям, растягивает контраст, подгоняет гамму под целевую среднюю яркость и нормализует насыщенность в пространстве HSL. Это тот же класс решений, что использует «Авто-тон» / «Авто-контраст» в профессиональных фоторедакторах, только полностью локально и без сети.
+    <br>(*) HEIC декодируется нативно только в части браузеров (например, Safari); если браузер не умеет декодировать HEIC, появится соответствующее сообщение.
+  </p>
+
+  <footer>submit → analyzing → processing → done · события статуса эмитятся через CustomEvent «taskstatuschange»</footer>
+</div>
+
+<script>
+/* =========================================================
+   1) WORKER: анализ + применение коррекции (полностью асинхронно)
+   ========================================================= */
+const workerSource = `
+const cancelled = new Set();
+
+self.onmessage = function(e){
+  const msg = e.data;
+  if (msg.type === 'start') {
+    processImage(msg.taskId, msg.width, msg.height, msg.buffer);
+  } else if (msg.type === 'cancel') {
+    cancelled.add(msg.taskId);
+  }
+};
+
+function clamp(v, lo, hi){ return v < lo ? lo : (v > hi ? hi : v); }
+
+function rgbToHsl(r, g, b){
+  r/=255; g/=255; b/=255;
+  const max = Math.max(r,g,b), min = Math.min(r,g,b);
+  let h=0, s=0; const l = (max+min)/2;
+  const d = max-min;
+  if (d !== 0) {
+    s = l > 0.5 ? d/(2-max-min) : d/(max+min);
+    switch(max){
+      case r: h = (g-b)/d + (g<b?6:0); break;
+      case g: h = (b-r)/d + 2; break;
+      case b: h = (r-g)/d + 4; break;
+    }
+    h/=6;
+  }
+  return [h,s,l];
+}
+function hue2rgb(p,q,t){
+  if(t<0) t+=1; if(t>1) t-=1;
+  if(t<1/6) return p+(q-p)*6*t;
+  if(t<1/2) return q;
+  if(t<2/3) return p+(q-p)*(2/3-t)*6;
+  return p;
+}
+function hslToRgb(h,s,l){
+  let r,g,b;
+  if(s===0){ r=g=b=l; }
+  else{
+    const q = l<0.5 ? l*(1+s) : l+s-l*s;
+    const p = 2*l-q;
+    r = hue2rgb(p,q,h+1/3);
+    g = hue2rgb(p,q,h);
+    b = hue2rgb(p,q,h-1/3);
+  }
+  return [r*255, g*255, b*255];
+}
+
+function processImage(taskId, width, height, buffer){
+  const data = new Uint8ClampedArray(buffer);
+  const total = width*height;
+  const hist = new Float64Array(256);
+  let satSum = 0;
+
+  post(taskId, 'analyzing', 4, 'Построение гистограммы яркости');
+
+  // Pass 1: luminance histogram + average saturation
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i], g = data[i+1], b = data[i+2];
+    const lum = 0.299*r + 0.587*g + 0.114*b;
+    hist[lum|0] += 1;
+    const max = Math.max(r,g,b), min = Math.min(r,g,b);
+    const l = (max+min)/2/255;
+    const d = (max-min)/255;
+    satSum += d === 0 ? 0 : (l > 0.5 ? d/(2-max/255-min/255) : d/(max/255+min/255));
+  }
+
+  if (cancelled.has(taskId)) { post(taskId, 'cancelled', 0); cancelled.delete(taskId); return; }
+
+  // percentile clip (0.5% / 99.5%) for contrast stretch
+  const lowT = total * 0.005, highT = total * 0.995;
+  let cum = 0, lowClip = 0, highClip = 255;
+  for (let i = 0; i < 256; i++){ cum += hist[i]; if (cum >= lowT) { lowClip = i; break; } }
+  cum = 0;
+  for (let i = 255; i >= 0; i--){ cum += hist[i]; if (cum >= (total - highT)) { highClip = i; break; } }
+  let range = highClip - lowClip;
+  if (range < 10) range = 10;
+
+  // estimate mean after stretch (analytically from histogram) to pick gamma
+  let meanAfter = 0;
+  for (let i = 0; i < 256; i++){
+    const s = clamp((i-lowClip)/range, 0, 1);
+    meanAfter += hist[i] * s * 255;
+  }
+  meanAfter /= total;
+  const targetMean = 128;
+  let gamma = Math.log(targetMean/255) / Math.log(Math.max(meanAfter,1)/255);
+  gamma = clamp(gamma, 0.65, 1.55);
+
+  const avgSat = satSum/total;
+  const targetSat = 0.5;
+  let satFactor;
+  if (avgSat < targetSat) satFactor = clamp(targetSat/Math.max(avgSat,0.02), 1, 1.6);
+  else if (avgSat > 0.75) satFactor = 0.92;
+  else satFactor = 1.08;
+
+  // build LUT
+  const lut = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++){
+    const s = clamp((i-lowClip)/range, 0, 1);
+    lut[i] = clamp(Math.pow(s, gamma) * 255, 0, 255);
+  }
+
+  post(taskId, 'processing', 30, 'Применение коррекции', {
+    gamma: gamma, lowClip: lowClip, highClip: highClip, satFactor: satFactor
+  });
+
+  // Pass 2: apply LUT + saturation, chunked with progress + cancellation
+  const rowsPerChunk = Math.max(1, Math.floor(height / 40));
+  for (let y = 0; y < height; y += rowsPerChunk) {
+    if (cancelled.has(taskId)) { post(taskId, 'cancelled', 0); cancelled.delete(taskId); return; }
+    const yEnd = Math.min(height, y + rowsPerChunk);
+    for (let row = y; row < yEnd; row++){
+      let idx = row * width * 4;
+      for (let x = 0; x < width; x++){
+        const r = lut[data[idx]], g = lut[data[idx+1]], b = lut[data[idx+2]];
+        if (Math.abs(satFactor - 1) > 0.01) {
+          const hsl = rgbToHsl(r,g,b);
+          hsl[1] = clamp(hsl[1] * satFactor, 0, 1);
+          const rgb = hslToRgb(hsl[0], hsl[1], hsl[2]);
+          data[idx] = rgb[0]; data[idx+1] = rgb[1]; data[idx+2] = rgb[2];
+        } else {
+          data[idx] = r; data[idx+1] = g; data[idx+2] = b;
+        }
+        idx += 4;
+      }
+    }
+    const pct = 30 + Math.round((yEnd/height) * 68);
+    post(taskId, 'processing', pct, 'Применение коррекции');
+  }
+
+  post(taskId, 'done', 100, 'Готово', { gamma, lowClip, highClip, satFactor }, buffer, true);
+}
+
+function post(taskId, status, progress, message, params, buffer, transferBuffer){
+  const payload = { type:'status', taskId, status, progress, message, params };
+  if (transferBuffer) {
+    self.postMessage(Object.assign(payload, {buffer}), [buffer]);
+  } else {
+    self.postMessage(payload);
+  }
+}
+`;
+
+/* =========================================================
+   2) API-модуль (как описано в задании): submit / status / cancel / result
+   ========================================================= */
+class ImageEnhancerAPI extends EventTarget {
+  constructor(){
+    super();
+    const blob = new Blob([workerSource], { type: 'application/javascript' });
+    this.worker = new Worker(URL.createObjectURL(blob));
+    this.tasks = new Map();
+    this.worker.onmessage = (e) => this._onMessage(e.data);
+  }
+
+  // Метод постановки задачи — получает ImageData, возвращает идентификатор задачи
+  submitTask(imageData){
+    const taskId = 'task_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7);
+    this.tasks.set(taskId, { status:'queued', progress:0, width: imageData.width, height: imageData.height });
+    const buffer = imageData.data.buffer;
+    this.worker.postMessage({ type:'start', taskId, width: imageData.width, height: imageData.height, buffer }, [buffer]);
+    return taskId;
+  }
+
+  // Метод получения статуса задачи
+  getStatus(taskId){
+    return this.tasks.get(taskId) || null;
+  }
+
+  // Метод прерывания задачи
+  cancelTask(taskId){
+    if (!this.tasks.has(taskId)) return false;
+    this.worker.postMessage({ type:'cancel', taskId });
+    return true;
+  }
+
+  _onMessage(data){
+    const { taskId } = data;
+    const task = this.tasks.get(taskId) || {};
+    task.status = data.status;
+    task.progress = data.progress;
+    task.params = data.params || task.params;
+    if (data.buffer) task.resultBuffer = data.buffer;
+    this.tasks.set(taskId, task);
+    // Событие изменения статуса задачи
+    this.dispatchEvent(new CustomEvent('taskstatuschange', { detail: {
+      taskId, status: data.status, progress: data.progress, message: data.message, params: data.params
+    }}));
+  }
+
+  // Метод получения готового изображения
+  getResult(taskId){
+    const task = this.tasks.get(taskId);
+    if (!task || task.status !== 'done') return null;
+    return new ImageData(new Uint8ClampedArray(task.resultBuffer), task.width, task.height);
+  }
+}
+
+/* =========================================================
+   3) UI-обвязка
+   ========================================================= */
+const api = new ImageEnhancerAPI();
+
+const dropzone = document.getElementById('dropzone');
+const fileInput = document.getElementById('fileInput');
+const panel = document.getElementById('panel');
+const fileMeta = document.getElementById('fileMeta');
+const statusPill = document.getElementById('statusPill');
+const progressFill = document.getElementById('progressFill');
+const progressLabel = document.getElementById('progressLabel');
+const progressPct = document.getElementById('progressPct');
+const cancelBtn = document.getElementById('cancelBtn');
+const downloadBtn = document.getElementById('downloadBtn');
+const resetBtn = document.getElementById('resetBtn');
+const readout = document.getElementById('readout');
+const paramGamma = document.getElementById('paramGamma');
+const paramContrast = document.getElementById('paramContrast');
+const paramSat = document.getElementById('paramSat');
+const compareWrap = document.getElementById('compareWrap');
+const beforeCanvas = document.getElementById('beforeCanvas');
+const afterCanvas = document.getElementById('afterCanvas');
+const afterLayer = document.getElementById('afterLayer');
+const compareBox = document.getElementById('compareBox');
+const compareSlider = document.getElementById('compareSlider');
+
+let currentTaskId = null;
+let originalW = 0, originalH = 0;
+
+dropzone.addEventListener('click', () => fileInput.click());
+['dragover','dragenter'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.add('drag'); }));
+['dragleave','drop'].forEach(ev => dropzone.addEventListener(ev, (e) => { e.preventDefault(); dropzone.classList.remove('drag'); }));
+dropzone.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) handleFile(f); });
+fileInput.addEventListener('change', (e) => { const f = e.target.files[0]; if (f) handleFile(f); });
+
+resetBtn.addEventListener('click', () => location.reload());
+
+function handleFile(file){
+  const sizeMB = (file.size/1024/1024).toFixed(2);
+  fileMeta.textContent = file.name + ' · ' + sizeMB + ' МБ';
+  panel.hidden = false;
+  readout.hidden = true;
+  compareWrap.hidden = true;
+  downloadBtn.hidden = true;
+  setStatus('queued', 0, 'Чтение файла…');
+
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const MAX_PIX = 15_000_000;
+    let w = img.naturalWidth, h = img.naturalHeight;
+    if (w*h > MAX_PIX) {
+      const scale = Math.sqrt(MAX_PIX/(w*h));
+      w = Math.round(w*scale); h = Math.round(h*scale);
+    }
+    originalW = w; originalH = h;
+
+    const srcCanvas = document.createElement('canvas');
+    srcCanvas.width = w; srcCanvas.height = h;
+    const ctx = srcCanvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const imageData = ctx.getImageData(0, 0, w, h);
+
+    beforeCanvas.width = w; beforeCanvas.height = h;
+    beforeCanvas.getContext('2d').putImageData(imageData, 0, 0);
+    afterCanvas.width = w; afterCanvas.height = h;
+
+    const taskId = api.submitTask(imageData);
+    currentTaskId = taskId;
+    progressLabel.textContent = 'Идентификатор задачи: ' + taskId;
+    cancelBtn.disabled = false;
+  };
+  img.onerror = () => {
+    setStatus('err', 0, 'Не удалось декодировать изображение в этом браузере (частый случай для HEIC — попробуйте JPG/PNG).');
+  };
+  img.src = url;
+}
+
+cancelBtn.addEventListener('click', () => {
+  if (currentTaskId) api.cancelTask(currentTaskId);
+});
+
+api.addEventListener('taskstatuschange', (e) => {
+  const { taskId, status, progress, message, params } = e.detail;
+  if (taskId !== currentTaskId) return;
+
+  if (status === 'analyzing' || status === 'processing') {
+    setStatus(status === 'analyzing' ? 'busy' : 'busy', progress, message || 'Обработка…');
+  } else if (status === 'cancelled') {
+    setStatus('err', 0, 'Задача прервана пользователем');
+    cancelBtn.disabled = true;
+  } else if (status === 'done') {
+    setStatus('done', 100, 'Готово');
+    cancelBtn.disabled = true;
+    showResult(params);
+  }
+});
+
+function setStatus(kind, pct, label){
+  progressFill.style.width = pct + '%';
+  progressPct.textContent = pct + '%';
+  progressLabel.textContent = label || progressLabel.textContent;
+  statusPill.className = 'status-pill' + (kind === 'busy' ? ' busy' : kind === 'done' ? ' done' : kind === 'err' ? ' err' : '');
+  statusPill.textContent = kind === 'busy' ? 'обработка' : kind === 'done' ? 'готово' : kind === 'err' ? 'ошибка' : 'ожидание';
+}
+
+function showResult(params){
+  const resultData = api.getResult(currentTaskId);
+  if (!resultData) return;
+  afterCanvas.getContext('2d').putImageData(resultData, 0, 0);
+
+  readout.hidden = false;
+  paramGamma.textContent = params.gamma.toFixed(2);
+  paramContrast.textContent = params.lowClip + '–' + params.highClip;
+  paramSat.textContent = 'x' + params.satFactor.toFixed(2);
+
+  compareWrap.hidden = false;
+  compareSlider.value = 50;
+  updateCompare();
+
+  afterCanvas.toBlob((blob) => {
+    const url = URL.createObjectURL(blob);
+    downloadBtn.href = url;
+    downloadBtn.hidden = false;
+  }, 'image/png');
+
+  resetBtn.hidden = false;
+}
+
+compareSlider.addEventListener('input', updateCompare);
+function updateCompare(){
+  const pct = compareSlider.value;
+  afterLayer.style.width = pct + '%';
+}
+window.addEventListener('resize', () => {
+  // keep before-canvas visually aligned inside the clipped layer
+});
+</script>
+</body>
+</html>
